@@ -92,7 +92,7 @@ jobs:
 
       - name: Database handler tests
         run: |
-          uv run --no-project --with pytest --with boto3 --with requests --with "pypgstac[psycopg]==${PGSTAC_VERSION}" pytest database/runtime/tests/ -vv -s
+          uv run --project database/runtime --with pytest --with boto3 --with "pypgstac==${PGSTAC_VERSION}" pytest database/runtime/tests/ -vv -s
 
       - name: Stac-api extensions unit tests
         run: uv run --project stac_api/runtime pytest stac_api/runtime/tests/ --asyncio-mode=auto -vv -s
