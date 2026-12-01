@@ -1,9 +1,33 @@
-# Ignore cdk folder
-cdk.out/
-.history
-.tox
-.git
-.vscode
-node_modules/
-.mypy_cache
-.pytest_cache
+# Allow list: the build context contains only what the Dockerfiles copy.
+# A path missing here is absent from builds: a COPY of that file fails, and a
+# COPY of its directory leaves it out.
+*
+
+!common/auth/pyproject.toml
+!common/auth/veda_auth
+
+!database/runtime/handler.py
+!database/runtime/pyproject.toml
+!database/runtime/uv.lock
+
+!ingest_api/runtime/handler.py
+!ingest_api/runtime/ingestor.py
+!ingest_api/runtime/local.py
+!ingest_api/runtime/pyproject.toml
+!ingest_api/runtime/src
+!ingest_api/runtime/uv.lock
+
+!raster_api/runtime/README.md
+!raster_api/runtime/handler.py
+!raster_api/runtime/pyproject.toml
+!raster_api/runtime/src
+!raster_api/runtime/uv.lock
+
+!stac_api/runtime/README.md
+!stac_api/runtime/handler.py
+!stac_api/runtime/pyproject.toml
+!stac_api/runtime/src
+!stac_api/runtime/uv.lock
+
+# Local test runs write bytecode into the allowed source directories.
+**/__pycache__
