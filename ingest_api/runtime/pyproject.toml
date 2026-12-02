@@ -25,6 +25,7 @@ dependencies = [
     "aws-lambda-powertools>=1.18.0",
     "pydantic-settings>=2.4.1",
     "eoapi-auth-utils==0.3.0",
+    "veda_auth",
 ]
 
 [dependency-groups]
@@ -34,6 +35,16 @@ test = [
     "pytest",
     "pytest-cov",
 ]
+
+[tool.uv]
+# pypgstac 0.6.0 through 0.9.3 require python-dateutil==2.8.*, and the
+# image installs pypgstac outside this lock, at each deployment's
+# PGSTAC_VERSION. Remove this constraint once no deployment sets
+# PGSTAC_VERSION below 0.9.4.
+constraint-dependencies = ["python-dateutil<2.9"]
+
+[tool.uv.sources]
+veda_auth = { path = "../../common/auth" }
 
 [tool.setuptools.packages.find]
 include = ["src*"]
