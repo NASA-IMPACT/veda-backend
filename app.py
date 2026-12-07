@@ -41,6 +41,7 @@ if veda_app_settings.stac_catalog_url:
         stac_catalog_url=veda_app_settings.stac_catalog_url,
         path_prefix=veda_app_settings.stac_browser_path_prefix or None,
         s3_prefix=veda_app_settings.stac_browser_s3_prefix or None,
+        permissions_boundary_policy_name=veda_app_settings.permissions_boundary_policy_name,
     )
 
 for key, value in {
