@@ -82,10 +82,6 @@ runs:
 
     # Prefer the tag set in AWS secrets when present; otherwise fall back to the
     # configured default in pydantic settings.
-    # This runs the script directly rather than `uses: ./.github/actions/resolve-config`
-    # because a local `uses:` path resolves against the calling workflow's
-    # workspace, so it fails when this action is called from another repo
-    # like veda-deploy.
     - name: Resolve configuration variables
       shell: bash
       working-directory: ${{ inputs.dir }}
