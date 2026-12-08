@@ -1,8 +1,7 @@
-from aws_cdk import Aspects, CfnOutput, Stack, aws_iam
+from aws_cdk import CfnOutput, Stack
 from constructs import Construct
 from eoapi_cdk import StacBrowser
 
-from permissions_boundary.infrastructure.construct import PermissionsBoundaryAspect
 from s3_website.infrastructure.construct import VedaWebsite
 
 
@@ -19,25 +18,10 @@ class StacBrowserStack(Stack):
         stac_catalog_url: str,
         path_prefix: str | None = None,
         s3_prefix: str | None = None,
-        permissions_boundary_policy_name: str | None = None,
         **kwargs,
     ) -> None:
 
         super().__init__(scope, id, **kwargs)
-
-        # The BucketDeployment inside StacBrowser creates an IAM role, so this
-        # stack needs the permissions boundary too (it is a separate stack from
-        # VedaStack, which applies it to its own roles)
-        if permissions_boundary_policy_name:
-            permissions_boundary_policy = (
-                aws_iam.ManagedPolicy.from_managed_policy_name(
-                    self,
-                    "permissions-boundary",
-                    permissions_boundary_policy_name,
-                )
-            )
-            aws_iam.PermissionsBoundary.of(self).apply(permissions_boundary_policy)
-            Aspects.of(self).add(PermissionsBoundaryAspect(permissions_boundary_policy))
 
         website = VedaWebsite(self, "stac-browser-bucket", stage=stage)
 
