@@ -141,9 +141,7 @@ jobs:
       # Prefer the tag set in AWS secrets when present; otherwise fall back to the
       # configured default in pydantic settings.
       - name: Resolve configuration variables
-        uses: "./.github/actions/resolve-config"
-        with:
-          dir: "."
+        run: PYTHONPATH=. uv run python scripts/resolve-config.py >> "$GITHUB_ENV"
 
       - name: STAC Browser
         run: |
