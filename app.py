@@ -3,7 +3,7 @@
 
 import subprocess
 
-from aws_cdk import App, Tags
+from aws_cdk import App, PermissionsBoundary, Tags
 
 from config import veda_app_settings
 from stacks.stac_browser import StacBrowserStack
@@ -33,6 +33,14 @@ veda_stack = VedaStack(
 )
 
 if veda_app_settings.stac_catalog_url:
+    stac_browser_stack_kwargs = {}
+    if veda_app_settings.permissions_boundary_policy_name:
+        stac_browser_stack_kwargs["permissions_boundary"] = (
+            PermissionsBoundary.from_name(
+                veda_app_settings.permissions_boundary_policy_name
+            )
+        )
+
     stac_browser = StacBrowserStack(
         app,
         veda_app_settings.stac_browser_stack_name,
@@ -41,6 +49,7 @@ if veda_app_settings.stac_catalog_url:
         stac_catalog_url=veda_app_settings.stac_catalog_url,
         path_prefix=veda_app_settings.stac_browser_path_prefix or None,
         s3_prefix=veda_app_settings.stac_browser_s3_prefix or None,
+        **stac_browser_stack_kwargs,
     )
 
 for key, value in {
