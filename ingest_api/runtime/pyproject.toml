@@ -25,6 +25,7 @@ dependencies = [
     "aws-lambda-powertools>=1.18.0",
     "pydantic-settings>=2.4.1",
     "eoapi-auth-utils==0.3.0",
+    "veda_auth",
 ]
 
 [dependency-groups]
@@ -34,6 +35,9 @@ test = [
     "pytest",
     "pytest-cov",
 ]
+
+[tool.uv.sources]
+veda_auth = { path = "../../common/auth" }
 
 [tool.setuptools.packages.find]
 include = ["src*"]

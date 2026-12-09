@@ -1,12 +1,18 @@
+FROM ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 AS uv
+
 FROM --platform=linux/amd64 public.ecr.aws/sam/build-python3.12:latest
 
 RUN dnf install -y gcc-c++
 
-WORKDIR /tmp
-
-COPY raster_api/runtime /tmp/raster
-RUN pip install "mangum<=0.19" "/tmp/raster[psycopg-binary]" -t /asset --no-binary pydantic
-RUN rm -rf /tmp/raster
+COPY --from=uv /uv /bin/uv
+COPY raster_api/runtime /build/raster_api/runtime
+RUN <<EOF
+set -e
+cd /build/raster_api/runtime
+/bin/uv export --locked --no-dev --no-editable --no-hashes \
+    --extra psycopg-binary -o requirements.txt
+pip install -r requirements.txt -t /asset --no-binary pydantic
+EOF
 RUN cp /usr/lib64/libexpat.so.1 /asset/
 
 # # Reduce package size and remove useless files
