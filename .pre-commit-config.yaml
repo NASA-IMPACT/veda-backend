@@ -25,7 +25,7 @@ repos:
         - "/tool/markdownlint-cli2"
 
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.9
+    rev: 0.13.12
     hooks:
       - id: uv-lock
       - id: uv-lock
