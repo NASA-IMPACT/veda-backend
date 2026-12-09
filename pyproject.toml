@@ -34,7 +34,6 @@ test = [
     "pytest-asyncio",
     "pytest-cov",
     "httpx>=0.28.1",
-    "pypgstac==0.10.2",
     "psycopg[binary, pool]",
     "fastapi",
     "openapi-schema-validator"
