@@ -15,11 +15,11 @@ dependencies = [
     "titiler.core<0.20",
     "titiler.mosaic<0.20",
     "titiler.extensions[cogeo]<0.20",
-    "starlette-cramjam>=0.3,<0.4",
+    "starlette-cramjam>=0.3,<0.9",
     "aws_xray_sdk>=2.6.0,<3",
     "aws-lambda-powertools>=1.18.0",
     "python-multipart>=0.0.27,<0.1",
-    "mangum<=0.19",
+    "mangum<=0.22.0",
 ]
 
 [project.optional-dependencies]
