@@ -1,7 +1,12 @@
 version: 2
 updates:
   - package-ecosystem: uv
-    directory: /
+    directories:
+      - /
+      - /database/runtime
+      - /ingest_api/runtime
+      - /raster_api/runtime
+      - /stac_api/runtime
     cooldown:
       default-days: 7
       semver-major-days: 30
@@ -44,6 +49,26 @@ updates:
       interval: monthly
     groups:
       pre-commit:
+        patterns:
+        - "*"
+    commit-message:
+      prefix: "chore(deps):"
+
+  - package-ecosystem: docker
+    directories:
+      - /database/runtime
+      - /ingest_api/runtime
+      - /local
+      - /raster_api/runtime
+      - /stac_api/runtime
+    allow:
+      - dependency-name: astral-sh/uv
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: monthly
+    groups:
+      uv-image:
         patterns:
         - "*"
     commit-message:

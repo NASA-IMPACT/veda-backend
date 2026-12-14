@@ -83,9 +83,9 @@ runs:
     # Prefer the tag set in AWS secrets when present; otherwise fall back to the
     # configured default in pydantic settings.
     - name: Resolve configuration variables
-      uses: "./.github/actions/resolve-config"
-      with:
-        dir: ${{ inputs.dir }}
+      shell: bash
+      working-directory: ${{ inputs.dir }}
+      run: PYTHONPATH=. uv run python scripts/resolve-config.py >> "$GITHUB_ENV"
 
     - name: Get deployed STAC Browser tag
       id: deployed-tag

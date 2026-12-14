@@ -1,15 +1,20 @@
 ARG PYTHON_VERSION=3.12
 
+FROM ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 AS uv
+
 FROM ghcr.io/vincentsarago/uvicorn-gunicorn:${PYTHON_VERSION}
 
 ENV CURL_CA_BUNDLE /etc/ssl/certs/ca-certificates.crt
 
-# Speed up dev cycle by pre-installing titiler
-RUN pip install psycopg[binary,pool]
-
-COPY raster_api/runtime /tmp/raster
-RUN pip install /tmp/raster
-RUN rm -rf /tmp/raster
+COPY --from=uv /uv /bin/uv
+COPY raster_api/runtime /build/raster_api/runtime
+RUN <<EOF
+set -e
+cd /build/raster_api/runtime
+/bin/uv export --locked --no-dev --no-editable --no-hashes \
+    --extra psycopg-binary -o requirements.txt
+pip install -r requirements.txt
+EOF
 
 ENV MODULE_NAME src.app
 ENV VARIABLE_NAME app

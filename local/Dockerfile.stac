@@ -1,23 +1,23 @@
 ARG PYTHON_VERSION=3.12
 
+FROM ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 AS uv
+
 FROM ghcr.io/vincentsarago/uvicorn-gunicorn:${PYTHON_VERSION}
 
 ENV CURL_CA_BUNDLE /etc/ssl/certs/ca-certificates.crt
 
 # fixes rust toolchain error
 RUN pip install --upgrade pip
-# Installing boto3, which isn't needed in the lambda container instance
-# since lambda execution environment includes boto3 by default
 
-RUN pip install boto3
-
-COPY common/auth /tmp/common_auth
-RUN pip install /tmp/common_auth
-RUN rm -rf /tmp/common_auth
-
-COPY stac_api/runtime /tmp/stac
-RUN pip install /tmp/stac
-RUN rm -rf /tmp/stac
+COPY --from=uv /uv /bin/uv
+COPY common/auth /build/common/auth
+COPY stac_api/runtime /build/stac_api/runtime
+RUN <<EOF
+set -e
+cd /build/stac_api/runtime
+/bin/uv export --locked --no-dev --no-editable --no-hashes -o requirements.txt
+pip install -r requirements.txt
+EOF
 
 ENV MODULE_NAME src.app
 ENV VARIABLE_NAME app

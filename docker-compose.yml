@@ -143,6 +143,8 @@ services:
     build:
       context: .
       dockerfile: local/Dockerfile.ingest
+      args:
+        PGSTAC_VERSION: 0.9.6
     environment:
       - POSTGRES_USER=username
       - POSTGRES_PASSWORD=password

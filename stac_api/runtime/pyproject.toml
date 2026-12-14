@@ -25,6 +25,9 @@ dependencies = [
     "pystac[validation]>=1.14.0",
     "pydantic>2",
     "stac-auth-proxy==1.1.1",
+    "mangum<=0.19",
+    "plpygis>=0.2.1",
+    "veda_auth",
 ]
 
 [dependency-groups]
@@ -34,6 +37,9 @@ test = [
     "pytest-asyncio",
     "requests",
 ]
+
+[tool.uv.sources]
+veda_auth = { path = "../../common/auth" }
 
 [tool.setuptools]
 include-package-data = true

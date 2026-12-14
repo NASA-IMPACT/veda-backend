@@ -1080,6 +1080,18 @@ wheels = [
 ]
 
 [[package]]
+name = "mangum"
+version = "0.19.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/97/e0/6ee9bfa27226252a449cba12fc57d3f1c3ce661813377ab33e29245389a4/mangum-0.19.0.tar.gz", hash = "sha256:e388e7c491b7b67970f8234e46fd4a7b21ff87785848f418de08148f71cf0bd6", size = 85792, upload-time = "2024-09-26T20:44:49.773Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/77/ec/dd1cae5f6b1b4a08c01de587b45e889036b2f8c06408621e0cb273909965/mangum-0.19.0-py3-none-any.whl", hash = "sha256:e500b35f495d5e68ac98bc97334896d6101523f2ee2c57ba6a61893b65266e59", size = 17083, upload-time = "2024-09-26T20:44:48.357Z" },
+]
+
+[[package]]
 name = "markupsafe"
 version = "3.0.4"
 source = { registry = "https://pypi.org/simple" }
@@ -1259,6 +1271,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/c3/75/ffb1dc0ed12352139fb4ca0e3fde4325a23e3d0f3f40efe89717bc4f557b/packaging-26.4.tar.gz", hash = "sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a", size = 355877, upload-time = "2026-11-23T21:44:11.152Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl", hash = "sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2", size = 140049, upload-time = "2026-11-23T21:44:09.531Z" },
+]
+
+[[package]]
+name = "plpygis"
+version = "0.6.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/15/b0/58b5ee5caffff4fec4445443d5076012ec911f4e9e694172050adc5305d8/plpygis-0.6.1.tar.gz", hash = "sha256:30a119b3d5a60e285a7a66ee95b65a5efcc0d569b2d02d3183e736bbad7f748b", size = 34513, upload-time = "2025-09-30T06:43:54.483Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/54/ff/5135eb38650e5a39612d13734379c37d1caceb59404cc1461813c0406cdb/plpygis-0.6.1-py3-none-any.whl", hash = "sha256:79bccb916ab6768d15af505ec9d2a2f894735c5c8eef18ba7dc9fa46a697ec08", size = 25476, upload-time = "2025-09-30T06:43:52.649Z" },
 ]
 
 [[package]]
@@ -2157,6 +2178,27 @@ wheels = [
 ]
 
 [[package]]
+name = "veda-auth"
+version = "0.0.1"
+source = { directory = "../../common/auth" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "pyjwt" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=42.0.5" },
+    { name = "fastapi" },
+    { name = "httpx", specifier = ">=0.24.0" },
+    { name = "pydantic" },
+    { name = "pyjwt", specifier = ">=2.14.0" },
+]
+
+[[package]]
 name = "veda-stac-api"
 source = { editable = "." }
 dependencies = [
@@ -2165,6 +2207,8 @@ dependencies = [
     { name = "aws-xray-sdk" },
     { name = "boto3" },
     { name = "jinja2" },
+    { name = "mangum" },
+    { name = "plpygis" },
     { name = "pydantic" },
     { name = "pygeoif" },
     { name = "pystac", extra = ["validation"] },
@@ -2175,6 +2219,7 @@ dependencies = [
     { name = "stac-fastapi-types" },
     { name = "starlette" },
     { name = "starlette-cramjam" },
+    { name = "veda-auth" },
 ]
 
 [package.dev-dependencies]
@@ -2193,6 +2238,8 @@ requires-dist = [
     { name = "boto3" },
     { name = "importlib-resources", marker = "python_full_version < '3.12'", specifier = ">=1.1.0" },
     { name = "jinja2", specifier = ">=2.11.2,<4.0.0" },
+    { name = "mangum", specifier = "<=0.19" },
+    { name = "plpygis", specifier = ">=0.2.1" },
     { name = "pydantic", specifier = ">2" },
     { name = "pygeoif", specifier = "<=0.8" },
     { name = "pystac", extras = ["validation"], specifier = ">=1.14.0" },
@@ -2203,6 +2250,7 @@ requires-dist = [
     { name = "stac-fastapi-types", specifier = ">=6.1,<6.3" },
     { name = "starlette", specifier = "==1.3.1" },
     { name = "starlette-cramjam", specifier = ">=0.4.0" },
+    { name = "veda-auth", directory = "../../common/auth" },
 ]
 
 [package.metadata.requires-dev]
