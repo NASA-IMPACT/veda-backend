@@ -14,6 +14,26 @@ from starlette.types import Receive, Scope, Send
 logger = logging.getLogger(__name__)
 
 
+def strip_root_path(path: str, root_path: str) -> str | None:
+    """Strip ``root_path`` from ``path`` only on a path-segment boundary.
+
+    Returns the path relative to ``root_path`` (``""`` for an exact match,
+    otherwise a string that starts with ``/``). Returns ``None`` when
+    ``root_path`` is set and ``path`` is not the root or a child path of it,
+    so ``/api/stac`` does not match ``/api/stac-browser``. An empty
+    ``root_path`` leaves ``path`` unchanged.
+    """
+    if not root_path:
+        return path
+
+    root = root_path.rstrip("/")
+    if path == root:
+        return ""
+    if path.startswith(f"{root}/"):
+        return path[len(root) :]
+    return None
+
+
 @dataclass(frozen=True)
 class TenantExtractionMiddleware:
     """
@@ -82,11 +102,13 @@ class TenantExtractionMiddleware:
         )
 
         logger.debug("Removing tenant %s from path %r", tenant, request.url.path)
-        scope["path"] = (
-            root_path + request.url.path[len(f"{root_path}/{tenant}") :]
-            if root_path and request.url.path.startswith(f"{root_path}/{tenant}")
-            else request.url.path[len(f"/{tenant}") :]
-        )
+        root = root_path.rstrip("/") if root_path else ""
+        tenant_prefix = f"{root}/{tenant}"
+        path = request.url.path
+        if path == tenant_prefix or path.startswith(f"{tenant_prefix}/"):
+            scope["path"] = f"{root}{path[len(tenant_prefix) :]}"
+        else:
+            scope["path"] = path[len(f"/{tenant}") :]
         logger.debug("New path is %s", scope["path"])
 
         return await self.app(scope, receive, send)
@@ -94,16 +116,19 @@ class TenantExtractionMiddleware:
     def _extract_tenant_from_path(self, request: Request) -> str | None:
         """Extracts the tenant identifier from the URL"""
         root_path = request.scope.get("root_path", "")
-        path = (
-            request.url.path[len(root_path) :]
-            if root_path and request.url.path.startswith(root_path)
-            else request.url.path
-        )
+        path = strip_root_path(request.url.path, root_path)
+        if path is None:
+            logger.debug(
+                "Skipping tenant processing for path outside root_path %s: %s",
+                root_path,
+                request.url.path,
+            )
+            return None
         logger.info("Attempting to extract tenant from request path %s", path)
 
         # 1. test if first portion of path is in array of known endpoints
         first_part = path.lstrip("/").split("/")[0]
-        if first_part in self.standard_endpoints:
+        if not first_part or first_part in self.standard_endpoints:
             logger.debug(
                 "Skipping tenant processing for standard endpoint: %s",
                 first_part,

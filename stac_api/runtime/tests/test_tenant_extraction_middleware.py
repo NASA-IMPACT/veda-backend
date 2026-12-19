@@ -1,6 +1,7 @@
 """Unit tests for TenantExtractionMiddleware"""
 
-from typing import Any
+import json
+from typing import Any, cast
 
 from fastapi import FastAPI, Request
 from src.tenant_extraction_middleware import TenantExtractionMiddleware
@@ -42,6 +43,28 @@ def _stac_client_with_root_path(root_path: str) -> TestClient:
         return _request_after_middleware(request)
 
     wrapped = _inject_root_path(app, root_path)
+    return TestClient(wrapped)
+
+
+def _echo_client_with_root_path(root_path: str = "") -> TestClient:
+    """Client that echoes middleware output for any request path."""
+
+    async def echo(scope: Scope, receive: Receive, send: Send) -> None:
+        request = Request(scope, receive)
+        body = json.dumps(_request_after_middleware(request)).encode()
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"application/json")],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
+
+    # Echo any path so FastAPI slash redirects do not hide middleware behavior.
+    wrapped: ASGIApp = TenantExtractionMiddleware(cast("FastAPI", echo))
+    if root_path:
+        wrapped = _inject_root_path(wrapped, root_path)
     return TestClient(wrapped)
 
 
@@ -92,3 +115,64 @@ def test_extracts_tenant_and_rewrites_path_for_tenant_collections():
     data = response.json()
     assert data["scope_path"] == "/api/stac/collections"
     assert data["tenant"] == "veda"
+
+
+def test_does_not_treat_root_path_string_prefix_as_tenant():
+    """A path that only shares characters with root_path is not a tenant URL"""
+    client = _echo_client_with_root_path("/api/stac")
+    response = client.get("/api/stac-browser/collections")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["scope_path"] == "/api/stac-browser/collections"
+    assert data["tenant"] is None
+
+
+def test_exact_root_path_without_trailing_slash_has_no_tenant():
+    """Exact root_path is not rewritten and yields no tenant"""
+    client = _echo_client_with_root_path("/api/stac")
+    response = client.get("/api/stac")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["scope_path"] == "/api/stac"
+    assert data["tenant"] is None
+
+
+def test_exact_root_path_with_trailing_slash_has_no_tenant():
+    """Exact root_path/ is not rewritten and yields no tenant"""
+    client = _echo_client_with_root_path("/api/stac")
+    response = client.get("/api/stac/")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["scope_path"] == "/api/stac/"
+    assert data["tenant"] is None
+
+
+def test_extracts_tenant_from_root_path_tenant_collections():
+    """Tenant URLs under root_path still extract the tenant segment"""
+    client = _echo_client_with_root_path("/api/stac")
+    response = client.get("/api/stac/veda/collections")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["scope_path"] == "/api/stac/collections"
+    assert data["tenant"] == "veda"
+
+
+def test_empty_root_path_still_extracts_tenant():
+    """Empty root_path keeps extracting the first path segment as tenant"""
+    client = _echo_client_with_root_path("")
+    response = client.get("/veda/collections")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["scope_path"] == "/collections"
+    assert data["root_path"] == ""
+    assert data["tenant"] == "veda"
+
+
+def test_empty_root_path_still_skips_standard_endpoints():
+    """Empty root_path still treats standard endpoints as non-tenant paths"""
+    client = _echo_client_with_root_path("")
+    response = client.get("/collections")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["scope_path"] == "/collections"
+    assert data["tenant"] is None
