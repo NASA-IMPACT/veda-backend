@@ -200,6 +200,13 @@ def _get_keycloak_pdp_client():
     )
 
 
+# Register before PEP so Starlette runs this after authorization and before
+# stac-auth-proxy CQL2 validation. PEP still sees the original PATCH request.
+app.add_middleware(
+    JsonPatchCollectionMiddleware,
+    get_collection=api.client.get_collection,
+)
+
 if (
     api_settings.openid_configuration_url
     and api_settings.keycloak_uma_resource_server_client_secret_name
@@ -223,12 +230,6 @@ else:
         bool(api_settings.openid_configuration_url),
         bool(api_settings.keycloak_uma_resource_server_client_secret_name),
     )
-
-# Rewrite JSON Patch collection bodies before stac-auth-proxy CQL2 validation.
-app.add_middleware(
-    JsonPatchCollectionMiddleware,
-    get_collection=api.client.get_collection,
-)
 
 # Note: we want this to be added after stac_auth_proxy
 # so that it runs before stac_auth_proxy's middleware

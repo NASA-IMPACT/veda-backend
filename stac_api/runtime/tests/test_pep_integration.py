@@ -447,6 +447,60 @@ class TestPEPCollectionStoredTenantAuthorization:
         )
 
     @pytest.mark.asyncio
+    async def test_patch_json_patch_without_token_returns_401(
+        self, pep_client, mock_pdp_client
+    ):
+        """Unauthenticated JSON Patch is rejected by PEP before any rewrite."""
+        collection = _collection(tenant="veda")
+        mock_pdp_client.check_permission.return_value = True
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+
+        response = await pep_client.patch(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}",
+            json=[{"op": "replace", "path": "/description", "value": "Nope"}],
+            headers={"Content-Type": "application/json-patch+json"},
+        )
+        assert response.status_code == 401
+
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
+    async def test_patch_invalid_json_patch_returns_400(
+        self, pep_client, mock_pdp_client
+    ):
+        """Invalid JSON Patch operations return 400 after authorization."""
+        _allow_only_resource(mock_pdp_client, "stac:collection:veda:*")
+        collection = _collection(tenant="veda")
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+
+        response = await pep_client.patch(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}",
+            json=[{"op": "replace", "path": "/does-not-exist", "value": "x"}],
+            headers={
+                **AUTH_HEADERS,
+                "Content-Type": "application/json-patch+json",
+            },
+        )
+        assert response.status_code == 400
+        assert "Invalid JSON Patch" in response.json()["detail"]
+        assert (
+            mock_pdp_client.check_permission.call_args.kwargs.get("resource_id")
+            == "stac:collection:veda:*"
+        )
+
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
     async def test_put_without_tenant_in_body_uses_stored_tenant(
         self, pep_client, mock_pdp_client
     ):
