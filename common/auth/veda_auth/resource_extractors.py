@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -22,6 +23,8 @@ STAC_COLLECTION_PUBLIC = "stac:collection:public:*"
 STAC_ITEM_PUBLIC = "stac:item:public:*"
 STAC_COLLECTION_TEMPLATE = "stac:collection:{}:*"
 STAC_ITEM_TEMPLATE = "stac:item:{}:*"
+
+CollectionTenantResolver = Callable[[Request, str], Awaitable[str | None]]
 
 COLLECTIONS_CREATE_PATH_RE = r".*?/collections$"
 COLLECTIONS_PATH_RE = r".*?/collections/([^/]+)$"
@@ -48,6 +51,54 @@ def _stac_item_resource_id(request: Request) -> str:
     return STAC_ITEM_TEMPLATE.format(tenant) if tenant else STAC_ITEM_PUBLIC
 
 
+def _get_collection_tenant_resolver(
+    request: Request,
+) -> CollectionTenantResolver | None:
+    """Return the app-configured stored-collection tenant resolver, if any."""
+    app = getattr(request, "app", None)
+    if app is None:
+        return None
+    state = getattr(app, "state", None)
+    if state is None:
+        return None
+    resolver = getattr(state, "collection_tenant_resolver", None)
+    return resolver if callable(resolver) else None
+
+
+async def _extract_collection_resource_id_from_stored_collection(
+    request: Request, collection_id: str
+) -> str | None:
+    """Authorize PUT/PATCH against the stored collection tenant.
+
+    Falls back to the public collection resource when the stored collection
+    has no tenant property, or when the collection does not exist. Request
+    body tenant values are ignored so Merge Patch / JSON Patch cannot bypass
+    authorization.
+    """
+    resolver = _get_collection_tenant_resolver(request)
+    if resolver is None:
+        logger.warning(
+            "No collection_tenant_resolver configured for %s %s",
+            request.method,
+            collection_id,
+        )
+        return None
+
+    try:
+        tenant = await resolver(request, collection_id)
+    except Exception as e:
+        logger.warning(
+            "Failed to resolve stored tenant for collection %s: %s",
+            collection_id,
+            e,
+        )
+        return None
+
+    if isinstance(tenant, str) and tenant:
+        return STAC_COLLECTION_TEMPLATE.format(tenant)
+    return STAC_COLLECTION_PUBLIC
+
+
 def _extract_tenant_from_body(
     body_data: dict[str, Any], tenant_field: str | None = None
 ) -> str | None:
@@ -66,7 +117,7 @@ def _extract_tenant_from_body(
 async def _extract_collection_resource_id_from_post_body(
     request: Request,
 ) -> str | None:
-    """Extract collection resource ID from POST/PUT collections request body"""
+    """Extract collection resource ID from POST collections request body"""
     try:
         request_body = await request.body()
         if not request_body:
@@ -99,9 +150,12 @@ async def extract_stac_resource_id(request: Request) -> str | None:
     if _COLLECTIONS_CREATE_PATH_PATTERN.match(path) and method == "POST":
         return await _extract_collection_resource_id_from_post_body(request)
 
-    if _COLLECTIONS_PATH_PATTERN.match(path):
+    collection_match = _COLLECTIONS_PATH_PATTERN.match(path)
+    if collection_match:
         if method in ("PUT", "PATCH"):
-            return await _extract_collection_resource_id_from_post_body(request)
+            return await _extract_collection_resource_id_from_stored_collection(
+                request, collection_match.group(1)
+            )
         return _stac_collection_resource_id(request)
 
     if _COLLECTIONS_ITEM_PATH_PATTERN.match(path):

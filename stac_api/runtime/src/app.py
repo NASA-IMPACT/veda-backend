@@ -30,6 +30,7 @@ from src.extension import TiTilerExtension
 
 from .core import VedaCrudClient
 from .filters import CollectionFilter, ItemFilter
+from .json_patch_middleware import JsonPatchCollectionMiddleware
 from .monitoring import ObservabilityMiddleware, logger, metrics, tracer
 from .prefix_redirect_middleware import PrefixRedirectMiddleware
 from .tenant_extraction_middleware import TenantExtractionMiddleware
@@ -98,6 +99,24 @@ api = StacApi(
         Middleware(PrefixRedirectMiddleware),
     ],
 )
+
+
+async def collection_tenant_resolver(
+    request: Request, collection_id: str
+) -> str | None:
+    """Resolve a collection's stored tenant property for PEP authorization."""
+    from stac_fastapi.types.errors import NotFoundError
+
+    try:
+        collection = await api.client.get_collection(collection_id, request=request)
+    except NotFoundError:
+        return None
+
+    tenant = collection.get(api_settings.tenant_filter_field)
+    return tenant if isinstance(tenant, str) and tenant else None
+
+
+api.app.state.collection_tenant_resolver = collection_tenant_resolver
 
 if api_settings.openid_configuration_url and api_settings.enable_stac_auth_proxy:
     # Use stac-auth-proxy when authentication is enabled,
@@ -180,6 +199,13 @@ def _get_keycloak_pdp_client():
         client_secret=client_secret,
     )
 
+
+# Register before PEP so Starlette runs this after authorization and before
+# stac-auth-proxy CQL2 validation. PEP still sees the original PATCH request.
+app.add_middleware(
+    JsonPatchCollectionMiddleware,
+    get_collection=api.client.get_collection,
+)
 
 if (
     api_settings.openid_configuration_url

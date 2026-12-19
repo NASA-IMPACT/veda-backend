@@ -367,3 +367,315 @@ class TestPEPCollectionUpdateDelete:
         await pep_client.delete(
             f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
         )
+
+
+def _allow_only_resource(mock_pdp_client, allowed_resource_id: str) -> None:
+    """Allow PDP checks only for one Keycloak resource ID."""
+
+    def _check_permission(*, access_token, resource_id, scope):
+        if resource_id != allowed_resource_id:
+            raise PermissionDeniedError(resource_id=resource_id, scope=scope)
+        return True
+
+    mock_pdp_client.check_permission.side_effect = _check_permission
+
+
+class TestPEPCollectionStoredTenantAuthorization:
+    """PUT/PATCH collection authorization uses the stored collection tenant."""
+
+    @pytest.mark.asyncio
+    async def test_patch_merge_without_tenant_succeeds_for_owning_tenant(
+        self, pep_client, mock_pdp_client
+    ):
+        """Merge Patch without eic:tenant succeeds for the owning tenant."""
+        _allow_only_resource(mock_pdp_client, "stac:collection:veda:*")
+        collection = _collection(tenant="veda")
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+
+        response = await pep_client.patch(
+            f"{ROOT_PATH}/veda/collections/{collection['id']}",
+            json={"description": "Updated by owning tenant"},
+            headers=AUTH_HEADERS,
+        )
+        assert response.status_code == 200
+        assert (
+            mock_pdp_client.check_permission.call_args.kwargs.get("resource_id")
+            == "stac:collection:veda:*"
+        )
+
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
+    async def test_patch_json_patch_without_tenant_succeeds_for_owning_tenant(
+        self, pep_client, mock_pdp_client
+    ):
+        """JSON Patch without eic:tenant succeeds for the owning tenant."""
+        _allow_only_resource(mock_pdp_client, "stac:collection:veda:*")
+        collection = _collection(tenant="veda")
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+
+        response = await pep_client.patch(
+            f"{ROOT_PATH}/veda/collections/{collection['id']}",
+            json=[
+                {
+                    "op": "replace",
+                    "path": "/description",
+                    "value": "Updated with JSON Patch",
+                }
+            ],
+            headers={
+                **AUTH_HEADERS,
+                "Content-Type": "application/json-patch+json",
+            },
+        )
+        assert response.status_code == 200
+        assert (
+            mock_pdp_client.check_permission.call_args.kwargs.get("resource_id")
+            == "stac:collection:veda:*"
+        )
+
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
+    async def test_patch_json_patch_without_token_returns_401(
+        self, pep_client, mock_pdp_client
+    ):
+        """Unauthenticated JSON Patch is rejected by PEP before any rewrite."""
+        collection = _collection(tenant="veda")
+        mock_pdp_client.check_permission.return_value = True
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+
+        response = await pep_client.patch(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}",
+            json=[{"op": "replace", "path": "/description", "value": "Nope"}],
+            headers={"Content-Type": "application/json-patch+json"},
+        )
+        assert response.status_code == 401
+
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
+    async def test_patch_invalid_json_patch_returns_400(
+        self, pep_client, mock_pdp_client
+    ):
+        """Invalid JSON Patch operations return 400 after authorization."""
+        _allow_only_resource(mock_pdp_client, "stac:collection:veda:*")
+        collection = _collection(tenant="veda")
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+
+        response = await pep_client.patch(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}",
+            json=[{"op": "replace", "path": "/does-not-exist", "value": "x"}],
+            headers={
+                **AUTH_HEADERS,
+                "Content-Type": "application/json-patch+json",
+            },
+        )
+        assert response.status_code == 400
+        assert "Invalid JSON Patch" in response.json()["detail"]
+        assert (
+            mock_pdp_client.check_permission.call_args.kwargs.get("resource_id")
+            == "stac:collection:veda:*"
+        )
+
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
+    async def test_put_without_tenant_in_body_uses_stored_tenant(
+        self, pep_client, mock_pdp_client
+    ):
+        """PUT without tenant in the body authorizes against stored tenant."""
+        _allow_only_resource(mock_pdp_client, "stac:collection:veda:*")
+        collection = _collection(tenant="veda")
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+
+        put_body = dict(collection)
+        put_body.pop("eic:tenant")
+        put_body["description"] = "Replaced without tenant in body"
+        response = await pep_client.put(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}",
+            json=put_body,
+            headers=AUTH_HEADERS,
+        )
+        assert response.status_code == 200
+        assert (
+            mock_pdp_client.check_permission.call_args.kwargs.get("resource_id")
+            == "stac:collection:veda:*"
+        )
+
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
+    async def test_stored_collection_without_tenant_falls_back_to_public(
+        self, pep_client, mock_pdp_client
+    ):
+        """Collections without a tenant property authorize against public."""
+        _allow_only_resource(mock_pdp_client, "stac:collection:public:*")
+        collection = _collection()
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+
+        response = await pep_client.patch(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}",
+            json={"description": "Updated public collection"},
+            headers=AUTH_HEADERS,
+        )
+        assert response.status_code == 200
+        assert (
+            mock_pdp_client.check_permission.call_args.kwargs.get("resource_id")
+            == "stac:collection:public:*"
+        )
+
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
+    async def test_patch_other_tenant_denied_even_with_own_tenant_in_body(
+        self, pep_client, mock_pdp_client
+    ):
+        """A different tenant cannot PATCH by putting their tenant in the body."""
+        collection = _collection(tenant="veda")
+        mock_pdp_client.check_permission.return_value = True
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+
+        _allow_only_resource(mock_pdp_client, "stac:collection:attacker:*")
+        response = await pep_client.patch(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}",
+            json={
+                "description": "Hijack attempt",
+                "eic:tenant": "attacker",
+            },
+            headers=AUTH_HEADERS,
+        )
+        assert response.status_code == 403
+        assert (
+            mock_pdp_client.check_permission.call_args.kwargs.get("resource_id")
+            == "stac:collection:veda:*"
+        )
+
+        mock_pdp_client.check_permission.side_effect = None
+        mock_pdp_client.check_permission.return_value = True
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
+    async def test_put_other_tenant_denied_even_with_own_tenant_in_body(
+        self, pep_client, mock_pdp_client
+    ):
+        """A different tenant cannot PUT by putting their tenant in the body."""
+        collection = _collection(tenant="veda")
+        mock_pdp_client.check_permission.return_value = True
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+
+        _allow_only_resource(mock_pdp_client, "stac:collection:attacker:*")
+        put_body = dict(collection)
+        put_body["eic:tenant"] = "attacker"
+        put_body["description"] = "Hijack attempt"
+        response = await pep_client.put(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}",
+            json=put_body,
+            headers=AUTH_HEADERS,
+        )
+        assert response.status_code == 403
+        assert (
+            mock_pdp_client.check_permission.call_args.kwargs.get("resource_id")
+            == "stac:collection:veda:*"
+        )
+
+        mock_pdp_client.check_permission.side_effect = None
+        mock_pdp_client.check_permission.return_value = True
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
+    async def test_post_collection_still_uses_body_tenant(
+        self, pep_client, mock_pdp_client
+    ):
+        """POST /collections still authorizes from the request body tenant."""
+        mock_pdp_client.check_permission.return_value = True
+        collection = _collection(tenant="veda")
+        response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert response.status_code == 201
+        assert (
+            mock_pdp_client.check_permission.call_args.kwargs.get("resource_id")
+            == "stac:collection:veda:*"
+        )
+
+        await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+
+    @pytest.mark.asyncio
+    async def test_delete_collection_not_intercepted_by_pep(
+        self, pep_client, mock_pdp_client
+    ):
+        """DELETE /collections/{id} remains outside STAC PEP protected routes."""
+        mock_pdp_client.check_permission.return_value = True
+        collection = _collection(tenant="veda")
+        create_response = await pep_client.post(
+            COLLECTIONS_ENDPOINT, json=collection, headers=AUTH_HEADERS
+        )
+        assert create_response.status_code == 201
+        mock_pdp_client.check_permission.reset_mock()
+
+        response = await pep_client.delete(
+            f"{COLLECTIONS_ENDPOINT}/{collection['id']}", headers=AUTH_HEADERS
+        )
+        assert response.status_code == 200
+        mock_pdp_client.check_permission.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_missing_collection_put_falls_back_to_public_then_404(
+        self, pep_client, mock_pdp_client
+    ):
+        """PUT on a missing collection authorizes as public, then returns 404."""
+        _allow_only_resource(mock_pdp_client, "stac:collection:public:*")
+        missing = _collection()
+        response = await pep_client.put(
+            f"{COLLECTIONS_ENDPOINT}/{missing['id']}",
+            json=missing,
+            headers=AUTH_HEADERS,
+        )
+        assert (
+            mock_pdp_client.check_permission.call_args.kwargs.get("resource_id")
+            == "stac:collection:public:*"
+        )
+        assert response.status_code == 404
