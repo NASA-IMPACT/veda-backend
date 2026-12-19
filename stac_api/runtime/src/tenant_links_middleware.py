@@ -16,6 +16,8 @@ from stac_auth_proxy.utils.stac import get_links
 from starlette.datastructures import Headers
 from starlette.types import Scope
 
+from .tenant_extraction_middleware import strip_root_path
+
 logger = logging.getLogger(__name__)
 
 
@@ -48,22 +50,28 @@ class TenantLinksMiddleware(JsonResponseMiddleware):
         root_path = request.scope.get("root_path", "")
         base_url = f"{request.url.scheme}://{request.url.netloc}{root_path}"
         for link in get_links(data):
-            # Ignore links that aren't for this application
-            # (e.g. other origin or prefix)
-            if not link.get("href", "").startswith(base_url):
-                logger.debug(
-                    "Ignoring link %r because it doesn't start with %r",
-                    link.get("href"),
-                    base_url,
-                )
-                continue
+            href = link.get("href", "")
             try:
-                url_parsed = urlparse(link["href"])
+                url_parsed = urlparse(href)
+                path_without_root_path = strip_root_path(url_parsed.path, root_path)
+                # Ignore links that aren't for this application
+                # (e.g. other origin or prefix)
+                if (
+                    url_parsed.scheme != request.url.scheme
+                    or url_parsed.netloc != request.url.netloc
+                    or path_without_root_path is None
+                ):
+                    logger.debug(
+                        "Ignoring link %r because it doesn't start with %r",
+                        href,
+                        base_url,
+                    )
+                    continue
                 # /api/stac/collections -> /collections
-                path_without_root_path = url_parsed.path[len(root_path) :]
                 # /collections -> /api/stac/{tenant}/collections
+                root = root_path.rstrip("/") if root_path else ""
                 url_parsed = url_parsed._replace(
-                    path=f"{root_path}/{tenant}{path_without_root_path}"
+                    path=f"{root}/{tenant}{path_without_root_path}"
                 )
                 updated_href = urlunparse(url_parsed)
                 logger.debug("Updated link %r to %r", link["href"], updated_href)
